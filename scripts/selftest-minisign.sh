@@ -420,10 +420,19 @@ else
   # selftest-interop.sh's with_pty helper for that contrast). Fine for this throwaway,
   # selftest-only keypair, which exists only to prove the wire format, not to protect
   # anything.
-  minisign -G -W -p "$TMP/real.pub" -s "$TMP/real.key" </dev/null >/dev/null 2>&1
+  #
+  # -E: minisign 2.x generates SLH-DSA (post-quantum) key pairs by default and signs
+  # into <file>.minisig2; cypher-brain implements the Ed25519 format (*.minisig), so
+  # ask for an Ed25519 key pair explicitly. 0.12 and earlier have no -E (Ed25519 is
+  # their only scheme) and reject it, so fall back to the plain invocation there.
+  if ! minisign -G -E -W -p "$TMP/real.pub" -s "$TMP/real.key" </dev/null >"$TMP/real-gen.out" 2>&1; then
+    rm -f "$TMP/real.pub" "$TMP/real.key"
+    minisign -G -W -p "$TMP/real.pub" -s "$TMP/real.key" </dev/null >"$TMP/real-gen.out" 2>&1 \
+      || { echo "[FAIL] the real minisign binary could not generate a key pair"; cat "$TMP/real-gen.out"; exit 1; }
+  fi
   printf '%s\n' "second" >"$TMP/real-msg.txt"
-  minisign -S -s "$TMP/real.key" -m "$TMP/real-msg.txt" </dev/null >/dev/null 2>&1
-  test -f "$TMP/real-msg.txt.minisig" || { echo "[FAIL] the real minisign binary did not write a .minisig"; exit 1; }
+  minisign -S -s "$TMP/real.key" -m "$TMP/real-msg.txt" </dev/null >"$TMP/real-sign.out" 2>&1 || true
+  test -f "$TMP/real-msg.txt.minisig" || { echo "[FAIL] the real minisign binary did not write a .minisig"; cat "$TMP/real-sign.out"; exit 1; }
   # Feed the real binary's OWN public key + .minisig into cypher-brain's verify by
   # standing up a throwaway CYPHER_BRAIN_HOME whose sign-recipient.pub IS the real
   # binary's public key — proves cypher-brain's verifyDetached()/parsePubkeyFile()
